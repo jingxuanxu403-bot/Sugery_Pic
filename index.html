@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SurgAtlas | 外科解剖图库</title>
+    <style>
+        :root {
+            --primary: #006064; /* 青色，代表解剖学的精准 */
+            --bg: #121212;      /* 暗色模式，适合手术室/阅览室环境 */
+            --card-bg: #1e1e1e;
+            --text: #e0e0e0;
+            --accent: #00bcd4;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            padding-bottom: 80px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+        }
+
+        /* 顶部导航 */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 15px;
+        }
+        h1 { margin: 0; font-size: 22px; font-weight: 300; letter-spacing: 1px; color: var(--accent); }
+        .back-btn { display: none; font-size: 14px; color: #888; cursor: pointer; }
+
+        /* 分类网格 */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        
+        /* 文件夹卡片 */
+        .folder-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            border: 1px solid #333;
+            transition: all 0.2s;
+            position: relative;
+        }
+        .folder-card:active { transform: scale(0.98); background: #252525; }
+        .folder-icon { font-size: 32px; margin-bottom: 10px; display: block; }
+        .folder-name { font-size: 14px; font-weight: 600; }
+        .folder-count { font-size: 12px; color: #666; margin-top: 5px; }
+
+        /* 图片列表模式 */
+        .gallery-view { display: none; }
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+        }
+        .img-card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+            aspect-ratio: 1; /* 正方形 */
+            cursor: pointer;
+            border: 1px solid #333;
+        }
+        .img-card img { width: 100%; height: 100%; object-fit: cover; }
+        .img-overlay {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            background: rgba(0,0,0,0.7);
+            color: white; padding: 5px; font-size: 12px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .delete-btn {
+            position: absolute; top: 5px; right: 5px;
+            background: rgba(0,0,0,0.5); color: white;
+            width: 24px; height: 24px; border-radius: 50%;
+            text-align: center; line-height: 24px; font-size: 14px;
+            z-index: 10;
+        }
+
+        /* 上传/操作按钮 FAB */
+        .fab {
+            position: fixed;
+            bottom: 30px; right: 20px;
+            width: 56px; height: 56px;
+            background: var(--accent);
+            color: #000;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 30px;
+            box-shadow: 0 4px 15px rgba(0, 188, 212, 0.4);
+            cursor: pointer; z-index: 100;
+        }
+
+        /* 全屏查看器 */
+        .lightbox {
+            display: none;
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 300;
+            flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        .lightbox img { max-width: 100%; max-height: 80%; object-fit: contain; }
+        .lightbox-caption { color: white; margin-top: 20px; font-size: 16px; padding: 0 20px; text-align: center; }
+        .close-lightbox { position: absolute; top: 20px; right: 20px; color: white; font-size: 30px; cursor: pointer; }
+
+        /* 模态框 */
+        .modal {
+            display: none;
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 200;
+            justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #2c2c2c; width: 85%; max-width: 400px;
+            padding: 24px; border-radius: 12px;
+        }
+        .form-group { margin-bottom: 15px; }
+        .form-control {
+            width: 100%; padding: 10px; background: #121212; border: 1px solid #444;
+            color: white; border-radius: 6px; box-sizing: border-box;
+        }
+        .btn-primary { width: 100%; padding: 12px; background: var(--accent); border: none; font-weight: bold; border-radius: 6px; margin-top: 10px; color: #000; }
+
+        /* 空状态 */
+        .empty-state { text-align: center; color: #666; margin-top: 50px; grid-column: span 2; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <div class="back-btn" id="back-btn" onclick="goHome()">← 返回分类</div>
+        <h1 id="page-title">SurgAtlas</h1>
+    </div>
+    <div style="font-size:12px; color:#666;">本机存储</div>
+</header>
+
+<div id="home-view" class="grid-container">
+    </div>
+
+<div id="gallery-view" class="gallery-view">
+    <div class="gallery-grid" id="gallery-grid">
+        </div>
+</div>
+
+<div class="fab" onclick="openUploadModal()">+</div>
+
+<div class="modal" id="upload-modal">
+    <div class="modal-content">
+        <h3 style="margin-top:0; color:var(--accent)">上传解剖图</h3>
+        
+        <div class="form-group">
+            <label style="display:block; margin-bottom:5px; color:#888; font-size:12px;">图片文件</label>
+            <input type="file" id="file-input" accept="image/*" class="form-control">
+        </div>
+
+        <div class="form-group">
+            <label style="display:block; margin-bottom:5px; color:#888; font-size:12px;">归属手术 (Category)</label>
+            <input type="text" id="cat-input" class="form-control" list="cat-list" placeholder="例如: CME 右半">
+            <datalist id="cat-list">
+                </datalist>
+        </div>
+
+        <div class="form-group">
+            <label style="display:block; margin-bottom:5px; color:#888; font-size:12px;">备注说明 (Note)</label>
+            <input type="text" id="note-input" class="form-control" placeholder="例如: 亨利干变异图示">
+        </div>
+
+        <button class="btn-primary" onclick="saveImage()">确认归档</button>
+        <div style="text-align:center; margin-top:15px; font-size:14px; color:#666;" onclick="closeModal()">取消</div>
+    </div>
+</div>
+
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <div class="close-lightbox">×</div>
+    <img id="lightbox-img" src="">
+    <div class="lightbox-caption" id="lightbox-caption"></div>
+</div>
+
+<script>
+    // --- IndexedDB 核心封装 ---
+    const DB_NAME = 'SurgAtlasDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'images';
+    let db;
+
+    // 初始化数据库
+    function initDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+            
+            request.onupgradeneeded = function(e) {
+                db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    const store = db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    store.createIndex('category', 'category', { unique: false });
+                }
+            };
+
+            request.onsuccess = function(e) {
+                db = e.target.result;
+                loadCategories(); // 启动时加载
+                resolve(db);
+            };
+            
+            request.onerror = function(e) { reject("DB Error"); };
+        });
+    }
+
+    // --- 业务逻辑 ---
+
+    let currentCategory = null;
+
+    window.onload = function() {
+        initDB();
+    };
+
+    // 1. 保存图片
+    function saveImage() {
+        const fileInput = document.getElementById('file-input');
+        const category = document.getElementById('cat-input').value.trim();
+        const note = document.getElementById('note-input').value.trim();
+
+        if (fileInput.files.length === 0 || !category) {
+            alert("请选择图片并填写分类");
+            return;
+        }
+
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            const blob = e.target.result; // Base64 DataURL
+            
+            const transaction = db.transaction([STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            
+            const record = {
+                category: category,
+                note: note,
+                image: blob,
+                timestamp: Date.now()
+            };
+
+            store.add(record);
+
+            transaction.oncomplete = function() {
+                closeModal();
+                // 清空
+                fileInput.value = '';
+                document.getElementById('note-input').value = '';
+                
+                // 刷新视图
+                if (currentCategory === category) {
+                    loadImages(category);
+                } else {
+                    loadCategories();
+                }
+            };
+        };
+
+        reader.readAsDataURL(file);
+    }
+
+    // 2. 加载分类 (Home View)
+    function loadCategories() {
+        const transaction = db.transaction([STORE_NAME], 'readonly');
+        const store = transaction.objectStore(STORE_NAME);
+        const request = store.getAll();
+
+        request.onsuccess = function(e) {
+            const allItems = e.target.result;
+            const catMap = {}; // { 'CME': 5, 'TME': 2 }
+
+            allItems.forEach(item => {
+                catMap[item.category] = (catMap[item.category] || 0) + 1;
+            });
+
+            renderHome(catMap);
+            updateDataList(Object.keys(catMap));
+        };
+    }
+
+    function renderHome(catMap) {
+        const container = document.getElementById('home-view');
+        container.innerHTML = '';
+        const cats = Object.keys(catMap);
+
+        if (cats.length === 0) {
+            container.innerHTML = `<div class="empty-state">
+                <div style="font-size:40px; margin-bottom:10px;">📂</div>
+                图库为空<br>点击右下角 + 号添加第一张解剖图
+            </div>`;
+            return;
+        }
+
+        cats.forEach(cat => {
+            const card = document.createElement('div');
+            card.className = 'folder-card';
+            card.onclick = () => openCategory(cat);
+            card.innerHTML = `
+                <span class="folder-icon">📁</span>
+                <div class="folder-name">${cat}</div>
+                <div class="folder-count">${catMap[cat]} 张图谱</div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    // 3. 加载具体分类下的图片
+    function openCategory(cat) {
+        currentCategory = cat;
+        document.getElementById('home-view').style.display = 'none';
+        document.getElementById('gallery-view').style.display = 'block';
+        document.getElementById('back-btn').style.display = 'block';
+        document.getElementById('page-title').innerText = cat;
+        loadImages(cat);
+    }
+
+    function loadImages(cat) {
+        const transaction = db.transaction([STORE_NAME], 'readonly');
+        const store = transaction.objectStore(STORE_NAME);
+        const index = store.index('category');
+        const request = index.getAll(cat);
+
+        request.onsuccess = function(e) {
+            const images = e.target.result;
+            const grid = document.getElementById('gallery-grid');
+            grid.innerHTML = '';
+
+            images.forEach(img => {
+                const el = document.createElement('div');
+                el.className = 'img-card';
+                el.onclick = (e) => {
+                    if(!e.target.classList.contains('delete-btn')) {
+                        openLightbox(img);
+                    }
+                };
+                el.innerHTML = `
+                    <img src="${img.image}">
+                    ${img.note ? `<div class="img-overlay">${img.note}</div>` : ''}
+                    <div class="delete-btn" onclick="deleteImage(${img.id})">×</div>
+                `;
+                grid.appendChild(el);
+            });
+        };
+    }
+
+    function deleteImage(id) {
+        if(confirm("确定删除这张图谱吗？")) {
+            const transaction = db.transaction([STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            store.delete(id);
+            transaction.oncomplete = () => loadImages(currentCategory);
+        }
+    }
+
+    // 4. 全屏查看
+    function openLightbox(imgRecord) {
+        const box = document.getElementById('lightbox');
+        document.getElementById('lightbox-img').src = imgRecord.image;
+        document.getElementById('lightbox-caption').innerText = imgRecord.note || imgRecord.category;
+        box.style.display = 'flex';
+    }
+
+    function closeLightbox() {
+        document.getElementById('lightbox').style.display = 'none';
+    }
+
+    // --- 导航与UI ---
+    function goHome() {
+        currentCategory = null;
+        document.getElementById('home-view').style.display = 'grid';
+        document.getElementById('gallery-view').style.display = 'none';
+        document.getElementById('back-btn').style.display = 'none';
+        document.getElementById('page-title').innerText = 'SurgAtlas';
+        loadCategories();
+    }
+
+    function openUploadModal() { 
+        document.getElementById('upload-modal').style.display = 'flex';
+        // 预填当前分类
+        if(currentCategory) document.getElementById('cat-input').value = currentCategory;
+    }
+    function closeModal() { document.getElementById('upload-modal').style.display = 'none'; }
+    
+    function updateDataList(cats) {
+        const dl = document.getElementById('cat-list');
+        dl.innerHTML = '';
+        cats.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c;
+            dl.appendChild(opt);
+        });
+    }
+
+</script>
+
+</body>
+</html>
